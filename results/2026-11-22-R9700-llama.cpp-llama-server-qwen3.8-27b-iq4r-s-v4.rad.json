@@ -1,0 +1,727 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "llm-bench",
+  "version": "0.1.0"
+ },
+ "generated_at": "2026-11-22T06:28:13-06:00",
+ "label": null,
+ "device": {
+  "accelerator": {
+   "kind": "gpu",
+   "vendor": "AMD",
+   "name": "device",
+   "memory_total_gib": null,
+   "architecture": null,
+   "count": 2,
+   "devices": [
+    "device",
+    "N/A"
+   ]
+  },
+  "host": {
+   "cpu": {
+    "name": "AMD Ryzen 7 5800X3D 8-Core Processor",
+    "logical_cores": 16,
+    "physical_cores": 8
+   },
+   "ram_total_gib": 62.7,
+   "os": {
+    "system": "Linux",
+    "release": "7.0.0-43-generic",
+    "version": "#43~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Sat Oct 31 06:52:47 UTC 2",
+    "distro": "Ubuntu 24.04.5 LTS",
+    "machine": "x86_64"
+   }
+  }
+ },
+ "framework": {
+  "endpoint": "http://localhost:8000",
+  "name": "llama.cpp (llama-server)",
+  "version": null,
+  "detected_by": "/props",
+  "dialects": [],
+  "probes": {
+   "health": {
+    "status": "ok",
+    "models": {
+     "qwen3.8-27b": "resident"
+    }
+   },
+   "props": {
+    "default_generation_settings": {
+     "n_ctx": 262144,
+     "params": {
+      "n_predict": -1,
+      "max_tokens": -1,
+      "seed": -1,
+      "temperature": 1.0,
+      "dynatemp_range": 0.0,
+      "dynatemp_exponent": 1.0,
+      "top_k": 20,
+      "top_p": 0.949999988079071,
+      "min_p": 0.0,
+      "top_n_sigma": -1.0,
+      "typical_p": 1.0,
+      "typ_p": 1.0,
+      "xtc_probability": 0.0,
+      "xtc_threshold": 0.10000000149011612,
+      "repeat_last_n": 64,
+      "repeat_penalty": 1.0,
+      "presence_penalty": 0.0,
+      "frequency_penalty": 0.0,
+      "dry_multiplier": 0.0,
+      "dry_base": 1.75,
+      "dry_allowed_length": 2,
+      "dry_penalty_last_n": -1,
+      "dry_sequence_breakers": [
+       "\n",
+       ":",
+       "\"",
+       "*"
+      ],
+      "mirostat": 0,
+      "mirostat_tau": 5.0,
+      "mirostat_eta": 0.1,
+      "stop": [],
+      "n_keep": 0,
+      "n_discard": 0,
+      "ignore_eos": false,
+      "stream": true,
+      "logit_bias": [],
+      "n_probs": 0,
+      "min_keep": 0,
+      "grammar": "",
+      "grammar_lazy": false,
+      "grammar_triggers": [],
+      "preserved_tokens": [],
+      "chat_format": "",
+      "reasoning_format": "auto",
+      "reasoning_in_content": false,
+      "generation_prompt": "",
+      "samplers": [
+       "penalties",
+       "dry",
+       "temperature",
+       "top_k",
+       "top_p",
+       "min_p",
+       "typ_p",
+       "xtc"
+      ],
+      "backend_sampling": false,
+      "timings_per_token": false,
+      "post_sampling_probs": false,
+      "lora": []
+     }
+    },
+    "total_slots": 4,
+    "model_alias": "qwen3.8-27b",
+    "model_path": "/models/qwen3.8-27b-iq4r-s-v4.rad",
+    "modalities": {
+     "vision": true,
+     "video": true,
+     "audio": false
+    },
+    "endpoint_slots": false,
+    "endpoint_props": false,
+    "endpoint_metrics": true,
+    "chat_template": "{%- set image_count = namespace(value=0) %}\n{%- set video_count = namespace(value=0) %}\n{%- macro render_content(content, do_vision_count, is_system_content=false) %}\n    {%- if content is string %}\n        {{- content }}\n    {%- elif content is iterable and content is not mapping %}\n        {%- for item in content %}\n            {%- if 'image' in item or 'image_url' in item or item.type == 'image' %}\n                {%- if is_system_content %}\n                    {{- raise_exception('System message cannot contain images.') }}\n                {%- endif %}\n                {%- if do_vision_count %}\n                    {%- set image_count.value = image_count.value + 1 %}\n                {%- endif %}\n                {%- if add_vision_id %}\n                    {{- 'Picture ' ~ image_count.value ~ ': ' }}\n                {%- endif %}\n                {{- '<|vision_start|><|image_pad|><|vision_end|>' }}\n            {%- elif 'video' in item or item.type == 'video' %}\n                {%- if is_system_content %}\n                    {{- raise_exception('System message cannot contain videos.') }}\n                {%- endif %}\n                {%- if do_vision_count %}\n                    {%- set video_count.value = video_count.value + 1 %}\n                {%- endif %}\n                {%- if add_vision_id %}\n                    {{- 'Video ' ~ video_count.value ~ ': ' }}\n                {%- endif %}\n                {{- '<|vision_start|><|video_pad|><|vision_end|>' }}\n            {%- elif 'text' in item %}\n                {{- item.text }}\n            {%- else %}\n                {{- raise_exception('Unexpected item type in content.') }}\n            {%- endif %}\n        {%- endfor %}\n    {%- elif content is none or content is undefined %}\n        {{- '' }}\n    {%- else %}\n        {{- raise_exception('Unexpected content type.') }}\n    {%- endif %}\n{%- endmacro %}\n{%- if not messages %}\n    {{- raise_exception('No messages provided.') }}\n{%- endif %}\n{%- set reasoning_instructions = '' %}\n{%- if enable_thinking is undefined or enable_thinking is true %}\n    {%- set resolved_reasoning_effort = reasoning_effort|default('xhigh') %}\n    {%- if resolved_reasoning_effort not in ('xhigh', 'medium', 'low') %}\n        {{- raise_exception('Unexpected reasoning effort ' ~ reasoning_effort ~ '. Supported types are xhigh (default), medium, and low.') }}\n    {%- endif %}\n    {%- if resolved_reasoning_effort == 'xhigh' %}\n        {%- set reasoning_instructions = 'Reasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.' %}\n    {%- elif resolved_reasoning_effort == 'low' %}\n        {%- set reasoning_instructions = 'Reasoning effort is set to low. Keep your thinking brief and focused, moving directly to the conclusion without unnecessary elaboration.' %}\n    {%- endif %}\n{%- endif %}\n{%- if tools and tools is iterable and tools is not mapping %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if reasoning_instructions %}\n        {{- reasoning_instructions + '\\n\\n' }}\n    {%- endif %}\n    {{- \"# Tools\\n\\nYou have access to the following functions:\\n\\n<tools>\" }}\n    {%- for tool in tools %}\n        {{- \"\\n\" }}\n        {{- tool | tojson }}\n    {%- endfor %}\n    {{- \"\\n</tools>\" }}\n    {{- '\\n\\nIf you choose to call a function ONLY reply in the following format with NO suffix:\\n\\n<tool_call>\\n<function=example_function_name>\\n<parameter=example_parameter_1>\\nvalue_1\\n</parameter>\\n<parameter=example_parameter_2>\\nThis is the value for the second parameter\\nthat can span\\nmultiple lines\\n</parameter>\\n</function>\\n</tool_call>\\n\\n<IMPORTANT>\\nReminder:\\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\\n- Required parameters MUST be specified\\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\\n</IMPORTANT>' }}\n    {%- if messages[0].role == 'system' %}\n        {%- set content = render_content(messages[0].content, false, true)|trim %}\n        {%- if content %}\n            {{- '\\n\\n' + content }}\n        {%- endif %}\n    {%- endif %}\n    {{- '<|im_end|>\\n' }}\n{%- else %}\n    {%- if messages[0].role == 'system' %}\n        {%- set content = render_content(messages[0].content, false, true)|trim %}\n        {%- if content %}\n            {{- '<|im_start|>system\\n' + (reasoning_instructions + '\\n\\n' if reasoning_instructions else '')  + content + '<|im_end|>\\n' }}\n        {%- elif reasoning_instructions %}\n            {{- '<|im_start|>system\\n' + reasoning_instructions + '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- elif reasoning_instructions %}\n        {{- '<|im_start|>system\\n' + reasoning_instructions + '<|im_end|>\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- set ns = namespace(multi_step_tool=true, last_query_index=messages|length - 1) %}\n{%- for message in messages[::-1] %}\n    {%- set index = (messages|length - 1) - loop.index0 %}\n    {%- if ns.multi_step_tool and message.role == \"user\" %}\n        {%- set content = render_content(message.content, false)|trim %}\n        {%- if not(content.startswith('<tool_response>') and content.endswith('</tool_response>')) %}\n            {%- set ns.multi_step_tool = false %}\n            {%- set ns.last_query_index = index %}\n        {%- endif %}\n    {%- endif %}\n{%- endfor %}\n{%- if ns.multi_step_tool %}\n    {{- raise_exception('No user query found in messages.') }}\n{%- endif %}\n{%- for message in messages %}\n    {%- set content = render_content(message.content, true)|trim %}\n    {%- if message.role == \"system\" %}\n        {%- if not loop.first %}\n            {{- raise_exception('System message must be at the beginning.') }}\n        {%- endif %}\n    {%- elif message.role == \"user\" %}\n        {{- '<|im_start|>' + message.role + '\\n' + content + '<|im_end|>' + '\\n' }}\n    {%- elif message.role == \"assistant\" %}\n        {%- set reasoning_content = '' %}\n        {%- if message.reasoning_content is string %}\n            {%- set reasoning_content = message.reasoning_content %}\n        {%- endif %}\n        {%- set reasoning_content = reasoning_content|trim %}\n        {%- if preserve_thinking is undefined or preserve_thinking is true or loop.index0 > ns.last_query_index %}\n            {{- '<|im_start|>' + message.role + '\\n<think>\\n' + reasoning_content + '\\n</think>\\n\\n' + content }}\n        {%- else %}\n            {{- '<|im_start|>' + message.role + '\\n' + content }}\n        {%- endif %}\n        {%- if message.tool_calls and message.tool_calls is iterable and message.tool_calls is not mapping %}\n            {%- for tool_call in message.tool_calls %}\n                {%- if tool_call.function is defined %}\n                    {%- set tool_call = tool_call.function %}\n                {%- endif %}\n                {%- if loop.first %}\n                    {%- if content|trim %}\n                        {{- '\\n\\n<tool_call>\\n<function=' + tool_call.name + '>\\n' }}\n                    {%- else %}\n                        {{- '<tool_call>\\n<function=' + tool_call.name + '>\\n' }}\n                    {%- endif %}\n                {%- else %}\n                    {{- '\\n<tool_call>\\n<function=' + tool_call.name + '>\\n' }}\n                {%- endif %}\n                {%- if tool_call.arguments is defined and tool_call.arguments != '' %}\n                    {%- for args_name, args_value in tool_call.arguments|items %}\n                        {{- '<parameter=' + args_name + '>\\n' }}\n                        {%- set args_value = args_value | string if args_value is string else args_value | tojson | safe %}\n                        {{- args_value }}\n                        {{- '\\n</parameter>\\n' }}\n                    {%- endfor %}\n                {%- endif %}\n                {{- '</function>\\n</tool_call>' }}\n            {%- endfor %}\n        {%- endif %}\n        {{- '<|im_end|>\\n' }}\n    {%- elif message.role == \"tool\" %}\n        {%- if loop.previtem and loop.previtem.role != \"tool\" %}\n            {{- '<|im_start|>user' }}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- content }}\n        {{- '\\n</tool_response>' }}\n        {%- if not loop.last and loop.nextitem.role != \"tool\" %}\n            {{- '<|im_end|>\\n' }}\n        {%- elif loop.last %}\n            {{- '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- else %}\n        {{- raise_exception('Unexpected message role.') }}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\\n' }}\n    {%- if enable_thinking is defined and enable_thinking is false %}\n        {{- '<think>\\n\\n</think>\\n\\n' }}\n    {%- else %}\n        {{- '<think>\\n' }}\n    {%- endif %}\n{%- endif %}",
+    "chat_template_caps": {
+     "supports_tools": true,
+     "supports_tool_calls": true,
+     "supports_system_role": true,
+     "supports_parallel_tool_calls": true,
+     "supports_preserve_reasoning": true,
+     "supports_string_content": true,
+     "supports_typed_content": false,
+     "supports_object_arguments": true
+    },
+    "bos_token": "",
+    "eos_token": "<|im_end|>",
+    "build_info": "radiance 2.2.0",
+    "role": "model",
+    "is_sleeping": false
+   }
+  },
+  "notes": []
+ },
+ "model": {
+  "id": "qwen3.8-27b-iq4r-s-v4.rad",
+  "quantization": "IQ4",
+  "context_length": 262144,
+  "context_native": null,
+  "detected_by": "/props"
+ },
+ "benchmark": {
+  "type": "prefill_decode_sweep",
+  "transport": "openai/chat-completions",
+  "lengths": [
+   4096,
+   16384,
+   32768,
+   65536,
+   100000
+  ],
+  "runs": 3,
+  "max_tokens": 128,
+  "temperature": 0.0,
+  "thinking": false,
+  "prompt_source": "deterministic word list",
+  "cache": "fresh per run (unique nonce prefix)",
+  "timing_source": "server timings when present, else client",
+  "calibration": {
+   "tokens_per_word": 1.7233333333333334,
+   "overhead_tokens": 29
+  }
+ },
+ "results": [
+  {
+   "target_tokens": 4096,
+   "runs_attempted": 3,
+   "runs_ok": 3,
+   "prompt_tokens": null,
+   "reused_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "prefill_tps": {
+    "median": 1369.096,
+    "min": 1124.75,
+    "max": 1485.251,
+    "n": 3
+   },
+   "decode_tps": {
+    "median": 66.812,
+    "min": 65.597,
+    "max": 71.437,
+    "n": 3
+   },
+   "ttft_s": {
+    "median": 1.895,
+    "min": 1.75,
+    "max": 2.299,
+    "n": 3
+   },
+   "total_s": {
+    "median": 3.831,
+    "min": 3.654,
+    "max": 4.077,
+    "n": 3
+   },
+   "generated_tokens": {
+    "median": 62,
+    "min": 46,
+    "max": 70,
+    "n": 3
+   }
+  },
+  {
+   "target_tokens": 16384,
+   "runs_attempted": 3,
+   "runs_ok": 3,
+   "prompt_tokens": null,
+   "reused_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "prefill_tps": {
+    "median": 1393.671,
+    "min": 1268.338,
+    "max": 2026.351,
+    "n": 3
+   },
+   "decode_tps": {
+    "median": 66.256,
+    "min": 37.828,
+    "max": 68.698,
+    "n": 3
+   },
+   "ttft_s": {
+    "median": 7.237,
+    "min": 4.986,
+    "max": 7.946,
+    "n": 3
+   },
+   "total_s": {
+    "median": 9.087,
+    "min": 8.345,
+    "max": 9.865,
+    "n": 3
+   },
+   "generated_tokens": {
+    "median": 49,
+    "min": 48,
+    "max": 58,
+    "n": 3
+   }
+  },
+  {
+   "target_tokens": 32768,
+   "runs_attempted": 3,
+   "runs_ok": 3,
+   "prompt_tokens": null,
+   "reused_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "prefill_tps": {
+    "median": 1672.103,
+    "min": 1081.707,
+    "max": 1693.999,
+    "n": 3
+   },
+   "decode_tps": {
+    "median": 46.712,
+    "min": 33.717,
+    "max": 70.59,
+    "n": 3
+   },
+   "ttft_s": {
+    "median": 12.548,
+    "min": 11.876,
+    "max": 18.578,
+    "n": 3
+   },
+   "total_s": {
+    "median": 16.315,
+    "min": 14.594,
+    "max": 20.378,
+    "n": 3
+   },
+   "generated_tokens": {
+    "median": 47,
+    "min": 45,
+    "max": 51,
+    "n": 3
+   }
+  },
+  {
+   "target_tokens": 65536,
+   "runs_attempted": 3,
+   "runs_ok": 3,
+   "prompt_tokens": null,
+   "reused_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "prefill_tps": {
+    "median": 1146.331,
+    "min": 1144.98,
+    "max": 1367.0,
+    "n": 3
+   },
+   "decode_tps": {
+    "median": 57.492,
+    "min": 33.326,
+    "max": 60.047,
+    "n": 3
+   },
+   "ttft_s": {
+    "median": 35.032,
+    "min": 29.33,
+    "max": 35.083,
+    "n": 3
+   },
+   "total_s": {
+    "median": 37.149,
+    "min": 33.141,
+    "max": 37.293,
+    "n": 3
+   },
+   "generated_tokens": {
+    "median": 52,
+    "min": 52,
+    "max": 76,
+    "n": 3
+   }
+  },
+  {
+   "target_tokens": 100000,
+   "runs_attempted": 3,
+   "runs_ok": 3,
+   "prompt_tokens": null,
+   "reused_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "prefill_tps": {
+    "median": 1039.782,
+    "min": 899.757,
+    "max": 1044.471,
+    "n": 3
+   },
+   "decode_tps": {
+    "median": 59.906,
+    "min": 58.077,
+    "max": 60.42,
+    "n": 3
+   },
+   "ttft_s": {
+    "median": 58.825,
+    "min": 58.544,
+    "max": 68.11,
+    "n": 3
+   },
+   "total_s": {
+    "median": 60.93,
+    "min": 60.732,
+    "max": 70.233,
+    "n": 3
+   },
+   "generated_tokens": {
+    "median": 70,
+    "min": 51,
+    "max": 73,
+    "n": 3
+   }
+  }
+ ],
+ "requests": [
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 2.299,
+   "total_s": 4.077,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 2539,
+   "generated_tokens": 46,
+   "prefill_tps": 1124.7497823779725,
+   "prefill_tps_source": "engine",
+   "decode_tps": 71.436756602322,
+   "decode_tps_source": "engine",
+   "prompt_ms": 2257.3909679999997,
+   "decode_ms": 1777.796278,
+   "drafts_offered": 315,
+   "drafts_accepted": 82,
+   "target": 4096,
+   "run": 0,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 1.895,
+   "total_s": 3.831,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 2539,
+   "generated_tokens": 62,
+   "prefill_tps": 1369.0961168876308,
+   "prefill_tps_source": "engine",
+   "decode_tps": 65.59672695843997,
+   "decode_tps_source": "engine",
+   "prompt_ms": 1854.508218,
+   "decode_ms": 1936.0722079999998,
+   "drafts_offered": 343,
+   "drafts_accepted": 79,
+   "target": 4096,
+   "run": 1,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 1.75,
+   "total_s": 3.654,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 2539,
+   "generated_tokens": 70,
+   "prefill_tps": 1485.2510313965736,
+   "prefill_tps_source": "engine",
+   "decode_tps": 66.81151722753727,
+   "decode_tps_source": "engine",
+   "prompt_ms": 1709.475332,
+   "decode_ms": 1900.8698689999999,
+   "drafts_offered": 336,
+   "drafts_accepted": 80,
+   "target": 4096,
+   "run": 2,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 4.986,
+   "total_s": 8.345,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 10041,
+   "generated_tokens": 49,
+   "prefill_tps": 2026.3510386178796,
+   "prefill_tps_source": "engine",
+   "decode_tps": 37.82820107664517,
+   "decode_tps_source": "engine",
+   "prompt_ms": 4955.212501999999,
+   "decode_ms": 3357.2836239999997,
+   "drafts_offered": 329,
+   "drafts_accepted": 82,
+   "target": 16384,
+   "run": 0,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 7.946,
+   "total_s": 9.865,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 10041,
+   "generated_tokens": 58,
+   "prefill_tps": 1268.3377220913258,
+   "prefill_tps_source": "engine",
+   "decode_tps": 66.25614678098361,
+   "decode_tps_source": "engine",
+   "prompt_ms": 7916.661174,
+   "decode_ms": 1916.8032879999998,
+   "drafts_offered": 336,
+   "drafts_accepted": 81,
+   "target": 16384,
+   "run": 1,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 7.237,
+   "total_s": 9.087,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 10041,
+   "generated_tokens": 48,
+   "prefill_tps": 1393.671327398439,
+   "prefill_tps_source": "engine",
+   "decode_tps": 68.6978517582407,
+   "decode_tps_source": "engine",
+   "prompt_ms": 7204.711614999999,
+   "decode_ms": 1848.674984,
+   "drafts_offered": 329,
+   "drafts_accepted": 82,
+   "target": 16384,
+   "run": 2,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 11.876,
+   "total_s": 14.594,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 20073,
+   "generated_tokens": 47,
+   "prefill_tps": 1693.9992070162953,
+   "prefill_tps_source": "engine",
+   "decode_tps": 46.71168236677146,
+   "decode_tps_source": "engine",
+   "prompt_ms": 11849.474259999999,
+   "decode_ms": 2718.805951,
+   "drafts_offered": 308,
+   "drafts_accepted": 87,
+   "target": 32768,
+   "run": 0,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 12.548,
+   "total_s": 16.315,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 20073,
+   "generated_tokens": 45,
+   "prefill_tps": 1672.1029989737317,
+   "prefill_tps_source": "engine",
+   "decode_tps": 33.71722076808772,
+   "decode_tps_source": "engine",
+   "prompt_ms": 12004.643262,
+   "decode_ms": 3766.621243,
+   "drafts_offered": 308,
+   "drafts_accepted": 87,
+   "target": 32768,
+   "run": 1,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 18.578,
+   "total_s": 20.378,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 20073,
+   "generated_tokens": 51,
+   "prefill_tps": 1081.7073917596556,
+   "prefill_tps_source": "engine",
+   "decode_tps": 70.59006656850046,
+   "decode_tps_source": "engine",
+   "prompt_ms": 18556.774366999998,
+   "decode_ms": 1799.119992,
+   "drafts_offered": 315,
+   "drafts_accepted": 86,
+   "target": 32768,
+   "run": 2,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 35.032,
+   "total_s": 37.149,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 40079,
+   "generated_tokens": 52,
+   "prefill_tps": 1146.3308542250877,
+   "prefill_tps_source": "engine",
+   "decode_tps": 60.047381885497224,
+   "decode_tps_source": "engine",
+   "prompt_ms": 34962.85549,
+   "decode_ms": 2114.996458,
+   "drafts_offered": 357,
+   "drafts_accepted": 77,
+   "target": 65536,
+   "run": 0,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 35.083,
+   "total_s": 37.293,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 40079,
+   "generated_tokens": 76,
+   "prefill_tps": 1144.979502783717,
+   "prefill_tps_source": "engine",
+   "decode_tps": 57.492139857979694,
+   "decode_tps_source": "engine",
+   "prompt_ms": 35004.120076,
+   "decode_ms": 2208.997618,
+   "drafts_offered": 371,
+   "drafts_accepted": 74,
+   "target": 65536,
+   "run": 1,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 29.33,
+   "total_s": 33.141,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 40079,
+   "generated_tokens": 52,
+   "prefill_tps": 1367.0000231442837,
+   "prefill_tps_source": "engine",
+   "decode_tps": 33.32604463872006,
+   "decode_tps_source": "engine",
+   "prompt_ms": 29318.946101999998,
+   "decode_ms": 3810.83328,
+   "drafts_offered": 357,
+   "drafts_accepted": 76,
+   "target": 65536,
+   "run": 2,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 68.11,
+   "total_s": 70.233,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 61081,
+   "generated_tokens": 70,
+   "prefill_tps": 899.7568349049008,
+   "prefill_tps_source": "engine",
+   "decode_tps": 59.905862926993144,
+   "decode_tps_source": "engine",
+   "prompt_ms": 67886.119483,
+   "decode_ms": 2119.992832,
+   "drafts_offered": 343,
+   "drafts_accepted": 79,
+   "target": 100000,
+   "run": 0,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 58.825,
+   "total_s": 60.93,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 61081,
+   "generated_tokens": 73,
+   "prefill_tps": 1039.7818698626945,
+   "prefill_tps_source": "engine",
+   "decode_tps": 60.420495985086355,
+   "decode_tps_source": "engine",
+   "prompt_ms": 58744.051777,
+   "decode_ms": 2101.935741,
+   "drafts_offered": 336,
+   "drafts_accepted": 80,
+   "target": 100000,
+   "run": 1,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 58.544,
+   "total_s": 60.732,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 61081,
+   "generated_tokens": 51,
+   "prefill_tps": 1044.4705445711008,
+   "prefill_tps_source": "engine",
+   "decode_tps": 58.07709801527325,
+   "decode_tps_source": "engine",
+   "prompt_ms": 58480.347117,
+   "decode_ms": 2186.74838,
+   "drafts_offered": 350,
+   "drafts_accepted": 79,
+   "target": 100000,
+   "run": 2,
+   "attempts": 1
+  }
+ ],
+ "notes": [],
+ "limitations": [
+  "Speeds are the server's own timings when it reports them (the *_source field says which).",
+  "A warmed expert/weight cache and a fresh prompt are different conditions; reused_tokens shows whether any prefix was reused (0 means none)."
+ ]
+}
