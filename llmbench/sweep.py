@@ -74,7 +74,12 @@ def run(client: Client, lengths: list[int], runs: int, max_tokens: int,
     skip = skip or set()
     nonce = str(int(time.time()))
     log("  warming up ...")
-    client.chat([{"role": "user", "content": "[warm %s] Say hello." % nonce}], 8)
+    warm = client.chat([{"role": "user", "content": "[warm %s] Say hello." % nonce}], 8)
+    if not warm.get("ok"):
+        # Nothing can be measured if even the warm-up fails (server down, wrong URL,
+        # bad key, unknown model). Stop here instead of retrying every length.
+        log("  server did not answer: %s" % warm.get("error"))
+        return {"calibration": None, "records": [], "error": warm.get("error")}
     tpw, overhead = calibrate(client, nonce)
     log("  calibrated: %.3f tokens/word, overhead %d tokens" % (tpw, overhead))
     client.chat([{"role": "user", "content": "[warm2 %s]\n" % nonce + word_prompt(1000)}], 8)

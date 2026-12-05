@@ -47,15 +47,20 @@ class Client:
             body.update(extra)
 
         try:
-            rec = self._stream(body)
+            try:
+                rec = self._stream(body)
+            except urllib.error.HTTPError as e:
+                if e.code in (400, 404, 422) and ("reasoning_effort" in body):
+                    minimal = {"model": self.model, "messages": messages, "max_tokens": max_tokens,
+                               "temperature": temperature, "stream": True}
+                    rec = self._stream(minimal)
+                    rec["notes"] = ["retried without thinking fields after HTTP %d" % e.code]
+                else:
+                    raise
         except urllib.error.HTTPError as e:
-            if e.code in (400, 404, 422) and ("reasoning_effort" in body):
-                minimal = {"model": self.model, "messages": messages, "max_tokens": max_tokens,
-                           "temperature": temperature, "stream": True}
-                rec = self._stream(minimal)
-                rec["notes"] = ["retried without thinking fields after HTTP %d" % e.code]
-            else:
-                rec = _error("HTTP %s: %r" % (e.code, e.read()[:200]))
+            # The retry above can fail the same way; record it like any other request
+            # error instead of letting the exception escape and abort the whole sweep.
+            rec = _error("HTTP %s: %r" % (e.code, e.read()[:200]))
         except Exception as e:  # noqa: BLE001
             rec = _error(repr(e)[:300])
         return rec

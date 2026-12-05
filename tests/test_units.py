@@ -9,15 +9,18 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from llmbench import framework as framework_mod  # noqa: E402
+from llmbench.client import Client  # noqa: E402
 from llmbench.device import _pretty_gpu_name  # noqa: E402
 from llmbench.framework import _quant_from_id  # noqa: E402
 from llmbench.plot import (METRICS, _drop_reason, _grid_shape, _load_problem,  # noqa: E402
                            _report, _shape_problem, audit, collect_files, filter_files,
                            label_for, main as plot_main, regex_arg, series)
-from llmbench.sweep import word_prompt  # noqa: E402
+from llmbench.sweep import run as run_sweep, word_prompt  # noqa: E402
 from llmbench.util import normalize_base, slug, stat  # noqa: E402
 
 try:  # the repo runs without matplotlib; these tests are the only ones that need it
@@ -54,6 +57,57 @@ class TestGpuName(unittest.TestCase):
         name, note = _pretty_gpu_name("NVIDIA GeForce RTX 5090", "NVIDIA", "Intel Core i9")
         self.assertEqual(name, "NVIDIA GeForce RTX 5090")
         self.assertIsNone(note)
+
+
+class TestFrameworkModelId(unittest.TestCase):
+    def test_api_model_id_wins_over_the_props_path(self):
+        """A multi-model server serves an alias; /props only knows the file path."""
+        responses = {
+            "/v1/status": None,
+            "/health": None,
+            "/props": {"default_generation_settings": {"n_ctx": 262144},
+                       "model_path": "/models/qwen4-35b-a3b-iq8r-df2.rad"},
+            "/v1/models": {"data": [{"id": "qwen4-35b", "max_model_len": 262144}]},
+            "/metrics": None,
+        }
+
+        def fake_get(url, key="", timeout=10.0):
+            return next((v for suffix, v in responses.items() if url.endswith(suffix)), None)
+
+        with mock.patch.object(framework_mod, "http_get_json", side_effect=fake_get), \
+             mock.patch.object(framework_mod, "http_get_text", return_value=None):
+            out = framework_mod.probe("http://127.0.0.1:8000")
+        self.assertEqual(out["model"]["id"], "qwen4-35b")
+        self.assertEqual(out["model"]["detected_by"], "/v1/models")
+
+
+class TestClientErrors(unittest.TestCase):
+    def test_a_failed_minimal_retry_is_recorded_not_raised(self):
+        import io
+        import urllib.error
+        err = urllib.error.HTTPError(
+            "http://x/v1/chat/completions", 404, "Not Found", {},
+            io.BytesIO(b'{"error": {"message": "no model"}}'))
+        client = Client("http://x", model="wrong")
+        with mock.patch.object(client, "_stream", side_effect=[err, err]):
+            rec = client.chat([{"role": "user", "content": "hi"}], 8)
+        self.assertFalse(rec["ok"])
+        self.assertIn("404", rec["error"])
+
+
+class TestSweepFailFast(unittest.TestCase):
+    def test_an_unreachable_server_stops_after_the_warm_up(self):
+        calls = []
+
+        class Dead:
+            def chat(self, *args, **kwargs):
+                calls.append(1)
+                return {"ok": False, "error": "Connection refused"}
+
+        out = run_sweep(Dead(), [4096, 8192], 3, 8, log=lambda *a: None)
+        self.assertEqual(len(calls), 1)          # no per-length retry storm
+        self.assertEqual(out["records"], [])
+        self.assertIn("Connection refused", out["error"])
 
 
 class TestUtil(unittest.TestCase):

@@ -1,0 +1,727 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "llm-bench",
+  "version": "0.1.0"
+ },
+ "generated_at": "2026-12-04T18:26:59-06:00",
+ "label": "R9700 Radiance Qwen4-35B",
+ "device": {
+  "accelerator": {
+   "kind": "gpu",
+   "vendor": "AMD",
+   "name": "device",
+   "memory_total_gib": null,
+   "architecture": null,
+   "count": 2,
+   "devices": [
+    "device",
+    "N/A"
+   ]
+  },
+  "host": {
+   "cpu": {
+    "name": "AMD Ryzen 7 5800X3D 8-Core Processor",
+    "logical_cores": 16,
+    "physical_cores": 8
+   },
+   "ram_total_gib": 125.7,
+   "os": {
+    "system": "Linux",
+    "release": "7.0.0-44-generic",
+    "version": "#44~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Tue Nov 10 20:33:11 UTC 2",
+    "distro": "Ubuntu 24.04.5 LTS",
+    "machine": "x86_64"
+   }
+  }
+ },
+ "framework": {
+  "endpoint": "http://127.0.0.1:8000",
+  "name": "llama.cpp (llama-server)",
+  "version": null,
+  "detected_by": "/props",
+  "dialects": [],
+  "probes": {
+   "health": {
+    "status": "ok",
+    "models": {
+     "qwen4-35b": "resident"
+    }
+   },
+   "props": {
+    "default_generation_settings": {
+     "n_ctx": 262144,
+     "params": {
+      "n_predict": -1,
+      "max_tokens": -1,
+      "seed": -1,
+      "temperature": 1.0,
+      "dynatemp_range": 0.0,
+      "dynatemp_exponent": 1.0,
+      "top_k": 20,
+      "top_p": 0.949999988079071,
+      "min_p": 0.0,
+      "top_n_sigma": -1.0,
+      "typical_p": 1.0,
+      "typ_p": 1.0,
+      "xtc_probability": 0.0,
+      "xtc_threshold": 0.10000000149011612,
+      "repeat_last_n": 64,
+      "repeat_penalty": 1.0,
+      "presence_penalty": 0.0,
+      "frequency_penalty": 0.0,
+      "dry_multiplier": 0.0,
+      "dry_base": 1.75,
+      "dry_allowed_length": 2,
+      "dry_penalty_last_n": -1,
+      "dry_sequence_breakers": [
+       "\n",
+       ":",
+       "\"",
+       "*"
+      ],
+      "mirostat": 0,
+      "mirostat_tau": 5.0,
+      "mirostat_eta": 0.1,
+      "stop": [],
+      "n_keep": 0,
+      "n_discard": 0,
+      "ignore_eos": false,
+      "stream": true,
+      "logit_bias": [],
+      "n_probs": 0,
+      "min_keep": 0,
+      "grammar": "",
+      "grammar_lazy": false,
+      "grammar_triggers": [],
+      "preserved_tokens": [],
+      "chat_format": "",
+      "reasoning_format": "auto",
+      "reasoning_in_content": false,
+      "generation_prompt": "",
+      "samplers": [
+       "penalties",
+       "dry",
+       "temperature",
+       "top_k",
+       "top_p",
+       "min_p",
+       "typ_p",
+       "xtc"
+      ],
+      "backend_sampling": false,
+      "timings_per_token": false,
+      "post_sampling_probs": false,
+      "lora": []
+     }
+    },
+    "total_slots": 4,
+    "model_alias": "qwen4-35b",
+    "model_path": "/models/qwen4-35b-a3b-iq8r-df2.rad",
+    "modalities": {
+     "vision": true,
+     "video": true,
+     "audio": false
+    },
+    "endpoint_slots": false,
+    "endpoint_props": false,
+    "endpoint_metrics": true,
+    "chat_template": "{#- Qwen4 Jinja chat template for compatibility only. Deliberate omissions:\r\n    - tool-result ordering is limited to text-only runs with explicit tool_call_id.\r\n      Media runs keep input order: HF collects media before rendering this template.\r\n      Missing/null tool_call_id never falls back to id: newer HF versions strip null\r\n      fields before rendering, so these cases cannot be distinguished here.\r\n      For full Python ordering semantics, reorder messages before media collection.\r\n    - tool_calls[].function.arguments is only read as a dict; other types cause exceptions.\r\n    - no anti-injection: the encoder tokenizes data with allow_special=false, so message\r\n      text can never become a control token. A flat string cannot express that, and\r\n      re-tokenizing it does not reproduce the encoder's token ids -- use the Qwen4\r\n      tokenizer's apply_chat_template(tokenize=True) for exact ids.\r\n    - the generation blocks (return_assistant_tokens_mask) cover a whole assistant\r\n      body; the encoder additionally masks out media placeholders inside it.\r\n-#}\r\n{%- macro render_content(content) -%}\r\n    {%- if content is string -%}\r\n        {{- content -}}\r\n    {%- elif content is iterable and content is not mapping -%}\r\n        {%- for item in content -%}\r\n            {%- if item is string -%}\r\n                {{- item -}}\r\n            {%- elif item.get('type') == 'text' -%}\r\n                {{- item.get('text', '') | default('', true) -}}\r\n            {%- elif item.get('type') in ('image', 'image_url') -%}\r\n                {{- '<|vision_start|><|image_pad|><|vision_end|>' -}}\r\n            {%- elif item.get('type') in ('video', 'video_url') -%}\r\n                {{- '<|vision_start|><|video_pad|><|vision_end|>' -}}\r\n            {%- elif item.get('type') in ('audio', 'audio_url') -%}\r\n                {{- '<|audio_start|><|audio_pad|><|audio_end|>' -}}\r\n            {%- else -%}\r\n                {{- raise_exception('Unexpected content part type ' ~ item.get('type') ~ '. Supported types are text, image, image_url, video, video_url, audio and audio_url.') -}}\r\n            {%- endif -%}\r\n        {%- endfor -%}\r\n    {%- elif content is not none -%}\r\n        {{- content | tojson -}}\r\n    {%- endif -%}\r\n{%- endmacro -%}\r\n{%- macro render_reasoning(reasoning) -%}\r\n    {%- if reasoning is string -%}\r\n        {{- reasoning -}}\r\n    {%- elif reasoning is iterable and reasoning is not mapping -%}\r\n        {%- for item in reasoning -%}\r\n            {%- if item is string -%}\r\n                {{- item -}}\r\n            {%- elif item.get('type') in (none, 'text') -%}\r\n                {{- item.get('text', '') | default('', true) -}}\r\n            {%- else -%}\r\n                {{- item | tojson -}}\r\n            {%- endif -%}\r\n        {%- endfor -%}\r\n    {%- elif reasoning is not none -%}\r\n        {{- reasoning | tojson -}}\r\n    {%- endif -%}\r\n{%- endmacro -%}\r\n{%- macro render_tools(tools) -%}\r\n    {{- '# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<tools>\\n' -}}\r\n    {%- for tool in tools -%}\r\n        {%- if tool is not mapping -%}\r\n            {{- raise_exception('Unexpected tool spec ' ~ tool ~ '. Expected a function schema dict.') -}}\r\n        {%- elif tool.get('type') == 'function' and 'function' in tool -%}\r\n            {{- tool | tojson -}}\r\n        {%- elif 'function' in tool -%}\r\n            {{- ({'type': 'function', 'function': tool['function']}) | tojson -}}\r\n        {%- else -%}\r\n            {{- ({'type': 'function', 'function': tool}) | tojson -}}\r\n        {%- endif -%}\r\n        {{- '\\n' -}}\r\n    {%- endfor -%}\r\n    {{- '</tools>\\n\\nIf you choose to call a function, use exactly this format:\\n' -}}\r\n    {{- '<tool_call>\\n<function={function-name}>\\n<parameter={parameter-name}>\\n{parameter-value}\\n</parameter>\\n</function>\\n</tool_call>' -}}\r\n{%- endmacro -%}\r\n{%- macro render_tool_calls(tool_calls) -%}\r\n    {%- for tool_call in tool_calls -%}\r\n        {%- if tool_call.function is mapping -%}\r\n            {%- set name = tool_call.function.get('name', '') -%}\r\n            {%- set arguments = tool_call.function.get('arguments') -%}\r\n        {%- else -%}\r\n            {%- set name = tool_call.get('name', '') -%}\r\n            {%- set arguments = tool_call.get('arguments') -%}\r\n        {%- endif -%}\r\n        {{- '<tool_call>\\n<function=' ~ name ~ '>\\n' -}}\r\n        {%- if arguments is mapping -%}\r\n            {%- for arg_name, arg_value in arguments | items -%}\r\n                {{- '<parameter=' ~ (arg_name if arg_name is string else arg_name | tojson) ~ '>\\n' -}}\r\n                {{- arg_value if arg_value is string else arg_value | tojson -}}\r\n                {{- '\\n</parameter>\\n' -}}\r\n            {%- endfor -%}\r\n        {%- elif arguments is not none and (arguments is not string or (arguments | trim) != '')  -%}\r\n            {{- raise_exception('Unexpected argument types. Expected dict.') -}}\r\n        {%- endif -%}\r\n        {{- '</function>\\n</tool_call>' -}}\r\n    {%- endfor -%}\r\n{%- endmacro -%}\r\n{%- set enable_thinking = enable_thinking | default(none) -%}\r\n{%- if enable_thinking is not none and enable_thinking is not boolean -%}\r\n    {{- raise_exception('Unexpected enable_thinking ' ~ enable_thinking ~ '. Expected true, false or none.') -}}\r\n{%- endif -%}\r\n{%- set reasoning_effort = reasoning_effort | default(none) -%}\r\n{%- if reasoning_effort is not none and reasoning_effort not in ('xhigh', 'high', 'low', 'off') -%}\r\n    {{- raise_exception('Unexpected reasoning effort ' ~ reasoning_effort ~ '. Supported efforts are xhigh, high, low and off.') -}}\r\n{%- endif -%}\r\n{%- if enable_thinking is none -%}\r\n    {%- set effort = reasoning_effort if reasoning_effort is not none else 'high' -%}\r\n{%- elif enable_thinking -%}\r\n    {%- if reasoning_effort == 'off' -%}\r\n        {{- raise_exception('Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.') -}}\r\n    {%- endif -%}\r\n    {%- set effort = reasoning_effort if reasoning_effort is not none else 'high' -%}\r\n{%- else -%}\r\n    {%- if reasoning_effort is not none and reasoning_effort != 'off' -%}\r\n        {{- raise_exception('Conflicting thinking settings: enable_thinking=false with reasoning_effort=' ~ reasoning_effort ~ '.') -}}\r\n    {%- endif -%}\r\n    {%- set effort = 'off' -%}\r\n{%- endif -%}\r\n{%- set preserve_thinking = preserve_thinking | default(true) -%}\r\n{%- if preserve_thinking is not none and preserve_thinking is not boolean -%}\r\n    {{- raise_exception('Unexpected preserve_thinking ' ~ preserve_thinking ~ '. Expected true, false or none.') -}}\r\n{%- endif -%}\r\n{%- set preserve_thinking = true if preserve_thinking is none else preserve_thinking -%}\r\n{{- '<|im_start|>system\\n' + 'Reasoning effort is set to ' + effort + '.' -}}\r\n{%- if tools -%}\r\n    {{- '\\n\\n' -}}\r\n    {{- render_tools(tools) -}}\r\n{%- endif -%}\r\n{{- '<|im_end|>\\n' -}}\r\n{#- Sort text-only tool-result runs only when every explicit tool_call_id resolves. -#}\r\n{%- set order = namespace(messages=[], call_ids=[], pending=[], unresolved=false) -%}\r\n{%- for message in messages + [none] -%}\r\n    {%- if message is none or message.get('role') != 'tool' -%}\r\n        {%- if not order.unresolved -%}\r\n            {%- set order.pending = order.pending | sort(attribute='position') -%}\r\n        {%- endif -%}\r\n        {%- for item in order.pending -%}\r\n            {%- set order.messages = order.messages + [item.message] -%}\r\n        {%- endfor -%}\r\n        {%- set order.pending = [] -%}\r\n        {%- set order.unresolved = false -%}\r\n        {%- if message is not none -%}\r\n            {%- if message.get('role') == 'assistant' -%}\r\n                {%- set order.call_ids = [] -%}\r\n                {%- for call in message.get('tool_calls') or [] -%}\r\n                    {%- if call is mapping and call.get('id') is not none -%}\r\n                        {%- set order.call_ids = order.call_ids + [call.id | string] -%}\r\n                    {%- endif -%}\r\n                {%- endfor -%}\r\n            {%- endif -%}\r\n            {%- set order.messages = order.messages + [message] -%}\r\n        {%- endif -%}\r\n    {%- else -%}\r\n        {#- Do not reorder media independently of the processor's already-collected inputs. -#}\r\n        {%- set content = message.get('content') -%}\r\n        {%- if content is iterable and content is not string and content is not mapping -%}\r\n            {%- for part in content -%}\r\n                {%- if part is not string and (part is not mapping or part.get('type') != 'text') -%}\r\n                    {%- set order.unresolved = true -%}\r\n                {%- endif -%}\r\n            {%- endfor -%}\r\n        {%- elif content is not none and content is not string -%}\r\n            {%- set order.unresolved = true -%}\r\n        {%- endif -%}\r\n        {%- set cid = message.get('tool_call_id') -%}\r\n        {%- set match = namespace(position=none) -%}\r\n        {%- for call_id in order.call_ids -%}\r\n            {%- if cid is not none and call_id == (cid | string) and match.position is none -%}\r\n                {%- set match.position = loop.index0 -%}\r\n            {%- endif -%}\r\n        {%- endfor -%}\r\n        {%- if match.position is none -%}\r\n            {%- set order.unresolved = true -%}\r\n        {%- endif -%}\r\n        {%- set order.pending = order.pending + [{'position': match.position, 'message': message}] -%}\r\n    {%- endif -%}\r\n{%- endfor -%}\r\n{%- set messages = order.messages -%}\r\n{#- with preserve_thinking=false, reasoning survives only on and after the last user turn -#}\r\n{%- set ns = namespace(last_user=-1) -%}\r\n{%- if not preserve_thinking -%}\r\n    {%- for message in messages -%}\r\n        {%- if message.get('role') == 'user' -%}\r\n            {%- set ns.last_user = loop.index0 -%}\r\n        {%- endif -%}\r\n    {%- endfor -%}\r\n{%- endif -%}\r\n{%- for message in messages -%}\r\n    {%- set role = 'system' if message.get('role') == 'developer' else message.get('role') -%}\r\n    {%- if role in ('system', 'user') -%}\r\n        {{- '<|im_start|>' + role + '\\n' + render_content(message.get('content')) + '<|im_end|>\\n' -}}\r\n    {%- elif role == 'assistant' -%}\r\n        {%- if not preserve_thinking and loop.index0 < ns.last_user -%}\r\n            {%- set reasoning = '' -%}\r\n        {%- elif 'reasoning_content' in message -%}\r\n            {%- set reasoning = render_reasoning(message['reasoning_content']) | trim -%}\r\n        {%- elif 'reasoning' in message -%}\r\n            {%- set reasoning = render_reasoning(message['reasoning']) | trim -%}\r\n        {%- else -%}\r\n            {%- set reasoning = '' -%}\r\n        {%- endif -%}\r\n        {%- set content = render_content(message.get('content')) | trim -%}\r\n        {{- '<|im_start|>assistant\\n<think>' -}}\r\n        {#- Keep prefilled tags outside the assistant loss mask. -#}\r\n        {%- if effort == 'off' and not reasoning -%}\r\n            {{- '</think>' -}}\r\n            {%- set think_completion = '' -%}\r\n        {%- else -%}\r\n            {%- set think_completion = reasoning + '</think>' -%}\r\n        {%- endif -%}\r\n        {%- generation -%}\r\n        {{- think_completion + content -}}\r\n        {%- if message.get('tool_calls') -%}\r\n            {{- render_tool_calls(message['tool_calls']) -}}\r\n        {%- endif -%}\r\n        {{- '<|im_end|>' -}}\r\n        {%- endgeneration -%}\r\n        {{- '\\n' -}}\r\n    {%- elif role == 'tool' -%}\r\n        {{- '<|im_start|>tool\\n' + render_content(message.get('content')) + '\\n<|im_end|>\\n' -}}\r\n    {%- else -%}\r\n        {{- raise_exception('Unexpected message role ' ~ message.get('role') ~ '. Supported roles are system, developer, user, assistant and tool.') -}}\r\n    {%- endif -%}\r\n{%- endfor -%}\r\n{%- if add_generation_prompt -%}\r\n    {{- '<|im_start|>assistant\\n' -}}\r\n    {{- '<think>' -}}\r\n    {%- if effort == 'off' -%}\r\n        {{- '</think>' -}}\r\n    {%- endif -%}\r\n{%- endif -%}",
+    "chat_template_caps": {
+     "supports_tools": true,
+     "supports_tool_calls": true,
+     "supports_system_role": true,
+     "supports_parallel_tool_calls": true,
+     "supports_preserve_reasoning": true,
+     "supports_string_content": true,
+     "supports_typed_content": false,
+     "supports_object_arguments": true
+    },
+    "bos_token": "",
+    "eos_token": "<|im_end|>",
+    "build_info": "radiance 2.5.0",
+    "role": "model",
+    "is_sleeping": false
+   }
+  },
+  "notes": []
+ },
+ "model": {
+  "id": "qwen4-35b-a3b-iq8r-df2.rad",
+  "quantization": "IQ8",
+  "context_length": 262144,
+  "context_native": null,
+  "detected_by": "/props"
+ },
+ "benchmark": {
+  "type": "prefill_decode_sweep",
+  "transport": "openai/chat-completions",
+  "lengths": [
+   4096,
+   16384,
+   32768,
+   65536,
+   100000
+  ],
+  "runs": 3,
+  "max_tokens": 128,
+  "temperature": 0.0,
+  "thinking": false,
+  "prompt_source": "deterministic word list",
+  "cache": "fresh per run (unique nonce prefix)",
+  "timing_source": "server timings when present, else client",
+  "calibration": {
+   "tokens_per_word": 1.7233333333333334,
+   "overhead_tokens": 29
+  }
+ },
+ "results": [
+  {
+   "target_tokens": 4096,
+   "runs_attempted": 3,
+   "runs_ok": 3,
+   "prompt_tokens": null,
+   "reused_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "prefill_tps": {
+    "median": 7153.559,
+    "min": 7145.289,
+    "max": 7224.436,
+    "n": 3
+   },
+   "decode_tps": {
+    "median": 113.929,
+    "min": 109.386,
+    "max": 124.676,
+    "n": 3
+   },
+   "ttft_s": {
+    "median": 0.359,
+    "min": 0.355,
+    "max": 0.37,
+    "n": 3
+   },
+   "total_s": {
+    "median": 1.486,
+    "min": 1.374,
+    "max": 1.52,
+    "n": 3
+   },
+   "generated_tokens": {
+    "median": 57,
+    "min": 54,
+    "max": 65,
+    "n": 3
+   }
+  },
+  {
+   "target_tokens": 16384,
+   "runs_attempted": 3,
+   "runs_ok": 3,
+   "prompt_tokens": null,
+   "reused_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "prefill_tps": {
+    "median": 7251.724,
+    "min": 7151.647,
+    "max": 7292.228,
+    "n": 3
+   },
+   "decode_tps": {
+    "median": 139.051,
+    "min": 131.402,
+    "max": 142.957,
+    "n": 3
+   },
+   "ttft_s": {
+    "median": 1.389,
+    "min": 1.381,
+    "max": 1.408,
+    "n": 3
+   },
+   "total_s": {
+    "median": 2.304,
+    "min": 2.298,
+    "max": 2.349,
+    "n": 3
+   },
+   "generated_tokens": {
+    "median": 54,
+    "min": 53,
+    "max": 57,
+    "n": 3
+   }
+  },
+  {
+   "target_tokens": 32768,
+   "runs_attempted": 3,
+   "runs_ok": 3,
+   "prompt_tokens": null,
+   "reused_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "prefill_tps": {
+    "median": 6830.513,
+    "min": 6656.901,
+    "max": 6986.284,
+    "n": 3
+   },
+   "decode_tps": {
+    "median": 145.724,
+    "min": 127.319,
+    "max": 168.736,
+    "n": 3
+   },
+   "ttft_s": {
+    "median": 2.944,
+    "min": 2.879,
+    "max": 3.021,
+    "n": 3
+   },
+   "total_s": {
+    "median": 3.82,
+    "min": 3.776,
+    "max": 3.879,
+    "n": 3
+   },
+   "generated_tokens": {
+    "median": 50,
+    "min": 45,
+    "max": 59,
+    "n": 3
+   }
+  },
+  {
+   "target_tokens": 65536,
+   "runs_attempted": 3,
+   "runs_ok": 3,
+   "prompt_tokens": null,
+   "reused_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "prefill_tps": {
+    "median": 6399.192,
+    "min": 6157.404,
+    "max": 6666.099,
+    "n": 3
+   },
+   "decode_tps": {
+    "median": 161.165,
+    "min": 147.373,
+    "max": 161.829,
+    "n": 3
+   },
+   "ttft_s": {
+    "median": 6.271,
+    "min": 6.02,
+    "max": 6.518,
+    "n": 3
+   },
+   "total_s": {
+    "median": 7.14,
+    "min": 6.813,
+    "max": 7.307,
+    "n": 3
+   },
+   "generated_tokens": {
+    "median": 47,
+    "min": 47,
+    "max": 51,
+    "n": 3
+   }
+  },
+  {
+   "target_tokens": 100000,
+   "runs_attempted": 3,
+   "runs_ok": 3,
+   "prompt_tokens": null,
+   "reused_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "prefill_tps": {
+    "median": 5898.059,
+    "min": 5819.236,
+    "max": 6002.364,
+    "n": 3
+   },
+   "decode_tps": {
+    "median": 128.131,
+    "min": 116.962,
+    "max": 154.294,
+    "n": 3
+   },
+   "ttft_s": {
+    "median": 10.367,
+    "min": 10.184,
+    "max": 10.506,
+    "n": 3
+   },
+   "total_s": {
+    "median": 11.342,
+    "min": 11.187,
+    "max": 11.467,
+    "n": 3
+   },
+   "generated_tokens": {
+    "median": 58,
+    "min": 49,
+    "max": 64,
+    "n": 3
+   }
+  }
+ ],
+ "requests": [
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 0.37,
+   "total_s": 1.486,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 2550,
+   "generated_tokens": 57,
+   "prefill_tps": 7153.559127806091,
+   "prefill_tps_source": "engine",
+   "decode_tps": 113.92912437953974,
+   "decode_tps_source": "engine",
+   "prompt_ms": 356.465915,
+   "decode_ms": 1114.728132,
+   "drafts_offered": 392,
+   "drafts_accepted": 71,
+   "target": 4096,
+   "run": 0,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 0.355,
+   "total_s": 1.374,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 2550,
+   "generated_tokens": 54,
+   "prefill_tps": 7224.436061725094,
+   "prefill_tps_source": "engine",
+   "decode_tps": 124.67570621689893,
+   "decode_tps_source": "engine",
+   "prompt_ms": 352.968727,
+   "decode_ms": 1018.642716,
+   "drafts_offered": 371,
+   "drafts_accepted": 74,
+   "target": 4096,
+   "run": 1,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 0.359,
+   "total_s": 1.52,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 2550,
+   "generated_tokens": 65,
+   "prefill_tps": 7145.2894033730145,
+   "prefill_tps_source": "engine",
+   "decode_tps": 109.3862449678893,
+   "decode_tps_source": "engine",
+   "prompt_ms": 356.878477,
+   "decode_ms": 1161.023491,
+   "drafts_offered": 448,
+   "drafts_accepted": 63,
+   "target": 4096,
+   "run": 2,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 1.381,
+   "total_s": 2.349,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 10052,
+   "generated_tokens": 57,
+   "prefill_tps": 7292.227654456253,
+   "prefill_tps_source": "engine",
+   "decode_tps": 131.40234816699746,
+   "decode_tps_source": "engine",
+   "prompt_ms": 1378.4539479999999,
+   "decode_ms": 966.4971879999999,
+   "drafts_offered": 392,
+   "drafts_accepted": 72,
+   "target": 16384,
+   "run": 0,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 1.389,
+   "total_s": 2.304,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 10052,
+   "generated_tokens": 54,
+   "prefill_tps": 7251.723837630839,
+   "prefill_tps_source": "engine",
+   "decode_tps": 139.05133472868903,
+   "decode_tps_source": "engine",
+   "prompt_ms": 1386.153172,
+   "decode_ms": 913.3317579999999,
+   "drafts_offered": 371,
+   "drafts_accepted": 77,
+   "target": 16384,
+   "run": 1,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 1.408,
+   "total_s": 2.298,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 10052,
+   "generated_tokens": 53,
+   "prefill_tps": 7151.646556520425,
+   "prefill_tps_source": "engine",
+   "decode_tps": 142.95722513605318,
+   "decode_tps_source": "engine",
+   "prompt_ms": 1405.5504449999999,
+   "decode_ms": 888.377624,
+   "drafts_offered": 364,
+   "drafts_accepted": 75,
+   "target": 16384,
+   "run": 2,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 2.879,
+   "total_s": 3.879,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 20084,
+   "generated_tokens": 59,
+   "prefill_tps": 6986.284310902262,
+   "prefill_tps_source": "engine",
+   "decode_tps": 127.31900834288078,
+   "decode_tps_source": "engine",
+   "prompt_ms": 2874.775647,
+   "decode_ms": 997.494417,
+   "drafts_offered": 406,
+   "drafts_accepted": 70,
+   "target": 32768,
+   "run": 0,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 2.944,
+   "total_s": 3.82,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 20084,
+   "generated_tokens": 50,
+   "prefill_tps": 6830.513336652792,
+   "prefill_tps_source": "engine",
+   "decode_tps": 145.7241405805787,
+   "decode_tps_source": "engine",
+   "prompt_ms": 2940.335376,
+   "decode_ms": 871.509686,
+   "drafts_offered": 343,
+   "drafts_accepted": 78,
+   "target": 32768,
+   "run": 1,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 3.021,
+   "total_s": 3.776,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 20084,
+   "generated_tokens": 45,
+   "prefill_tps": 6656.900878615988,
+   "prefill_tps_source": "engine",
+   "decode_tps": 168.73611726916747,
+   "decode_tps_source": "engine",
+   "prompt_ms": 3017.019536,
+   "decode_ms": 752.654512,
+   "drafts_offered": 308,
+   "drafts_accepted": 83,
+   "target": 32768,
+   "run": 2,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 6.02,
+   "total_s": 6.813,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 40090,
+   "generated_tokens": 47,
+   "prefill_tps": 6666.099067757901,
+   "prefill_tps_source": "engine",
+   "decode_tps": 161.16477922934723,
+   "decode_tps_source": "engine",
+   "prompt_ms": 6014.012032,
+   "decode_ms": 788.0133649999999,
+   "drafts_offered": 322,
+   "drafts_accepted": 81,
+   "target": 65536,
+   "run": 0,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 6.271,
+   "total_s": 7.14,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 40090,
+   "generated_tokens": 51,
+   "prefill_tps": 6399.191871039238,
+   "prefill_tps_source": "engine",
+   "decode_tps": 147.37342740063937,
+   "decode_tps_source": "engine",
+   "prompt_ms": 6264.853564,
+   "decode_ms": 861.756439,
+   "drafts_offered": 350,
+   "drafts_accepted": 77,
+   "target": 65536,
+   "run": 1,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 6.518,
+   "total_s": 7.307,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 40090,
+   "generated_tokens": 47,
+   "prefill_tps": 6157.403614016617,
+   "prefill_tps_source": "engine",
+   "decode_tps": 161.8294602843637,
+   "decode_tps_source": "engine",
+   "prompt_ms": 6510.861153999999,
+   "decode_ms": 784.776763,
+   "drafts_offered": 322,
+   "drafts_accepted": 85,
+   "target": 65536,
+   "run": 2,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 10.184,
+   "total_s": 11.187,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 61092,
+   "generated_tokens": 58,
+   "prefill_tps": 6002.363973456077,
+   "prefill_tps_source": "engine",
+   "decode_tps": 128.13059153830255,
+   "decode_tps_source": "engine",
+   "prompt_ms": 10177.989916999999,
+   "decode_ms": 991.176256,
+   "drafts_offered": 399,
+   "drafts_accepted": 71,
+   "target": 100000,
+   "run": 0,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 10.367,
+   "total_s": 11.467,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 61092,
+   "generated_tokens": 64,
+   "prefill_tps": 5898.059411305376,
+   "prefill_tps_source": "engine",
+   "decode_tps": 116.9623131190551,
+   "decode_tps_source": "engine",
+   "prompt_ms": 10357.98315,
+   "decode_ms": 1085.819839,
+   "drafts_offered": 441,
+   "drafts_accepted": 64,
+   "target": 100000,
+   "run": 1,
+   "attempts": 1
+  },
+  {
+   "ok": true,
+   "error": null,
+   "ttft_s": 10.506,
+   "total_s": 11.342,
+   "first_token_kind": "content",
+   "prompt_tokens": null,
+   "reused_tokens": 0,
+   "read_tokens": 61092,
+   "generated_tokens": 49,
+   "prefill_tps": 5819.235635226551,
+   "prefill_tps_source": "engine",
+   "decode_tps": 154.2935736219969,
+   "decode_tps_source": "engine",
+   "prompt_ms": 10498.286,
+   "decode_ms": 823.106219,
+   "drafts_offered": 336,
+   "drafts_accepted": 80,
+   "target": 100000,
+   "run": 2,
+   "attempts": 1
+  }
+ ],
+ "notes": [],
+ "limitations": [
+  "Speeds are the server's own timings when it reports them (the *_source field says which).",
+  "A warmed expert/weight cache and a fresh prompt are different conditions; reused_tokens shows whether any prefix was reused (0 means none)."
+ ]
+}

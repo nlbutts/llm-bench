@@ -160,6 +160,8 @@ def main(argv=None) -> int:
             log("could not read %s (%s); starting fresh" % (out_path, e))
 
     def persist():
+        if not any(r.get("ok") for r in by_key.values()):
+            return  # a file full of failed attempts is not a result
         result = build_result(a, dev, fw, model, lengths, calibration, list(by_key.values()))
         out_path.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
 
@@ -171,9 +173,19 @@ def main(argv=None) -> int:
         % (lengths, a.runs, a.max_tokens))
     sweep = run_sweep(client, lengths, a.runs, a.max_tokens, a.temperature, a.think, a.retries,
                       log=log, skip=set(by_key), on_record=on_record)
+    if sweep.get("error"):
+        print("error: %s" % sweep["error"], file=sys.stderr, flush=True)
+        print("no result written; check --url and --api-key", file=sys.stderr, flush=True)
+        return 1
     calibration = calibration or sweep["calibration"]
 
     result = build_result(a, dev, fw, model, lengths, calibration, list(by_key.values()))
+    if not any(r.get("ok") for r in result["requests"]):
+        first = next((r.get("error") for r in result["requests"] if r.get("error")),
+                     "no successful request")
+        print("error: no run succeeded: %s" % first, file=sys.stderr, flush=True)
+        print("no result written", file=sys.stderr, flush=True)
+        return 1
     out_path.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
 
     def f(s, d=1):

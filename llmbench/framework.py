@@ -92,16 +92,21 @@ def probe(base: str, key: str = "", overrides: dict | None = None) -> dict:
                         "general.context_length")
 
     # --- OpenAI /v1/models (vLLM, SGLang, LM Studio, TGI, everything else)
-    if not fw["name"] or model["id"] is None:
+    # /props reports a file path, which is not always the id a request must name:
+    # a multi-model server serves an alias. Ask the API what it accepts and let
+    # that id replace the path.
+    if not fw["name"] or model["id"] is None or model["detected_by"] == "/props":
         models = http_get_json(base + "/v1/models", key)
         if models and isinstance(models.get("data"), list) and models["data"]:
             fw["probes"].setdefault("v1_models", {"ids": [m.get("id") for m in models["data"][:10]]})
             first = models["data"][0]
-            if model["id"] is None:
-                model["id"] = first.get("id")
+            api_id = first.get("id")
+            if api_id and (model["id"] is None or model["detected_by"] == "/props"):
+                model["id"] = api_id
                 model["detected_by"] = "/v1/models"
             if model["context_length"] is None:
-                model["context_length"] = (first.get("meta") or {}).get("n_ctx") \
+                model["context_length"] = first.get("max_model_len") \
+                    or (first.get("meta") or {}).get("n_ctx") \
                     or (first.get("meta") or {}).get("context_length")
             if not fw["name"]:
                 fw["name"] = "openai-compatible"
