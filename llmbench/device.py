@@ -7,7 +7,9 @@ first because the accelerator is what a benchmark is really about; the host
 """
 from __future__ import annotations
 
+import csv
 import glob
+import json
 import os
 import platform
 import re
@@ -111,25 +113,95 @@ def _rocm_arch() -> str | None:
         m = re.search(r"\bgfx[0-9a-f]{3,4}\b", out)
         if m:
             return m.group(0)
+    # rocminfo can come up empty when the runtime cannot open the card; the
+    # kernel driver still reports the same target in the KFD topology.
+    for props in glob.glob("/sys/class/kfd/kfd/topology/nodes/*/properties"):
+        ver = None
+        for line in (_read(props) or "").splitlines():
+            if line.startswith("gfx_target_version "):
+                try:
+                    ver = int(line.split()[1])
+                except (IndexError, ValueError):
+                    pass
+                break
+        if ver:
+            # KFD packs it as major*10000 + minor*100 + stepping; minor and
+            # stepping are one hex digit each (e.g. 120001 -> gfx1201, 90010 -> gfx90a).
+            return "gfx%d%x%x" % (ver // 10000, (ver // 100) % 100, ver % 100)
     return None
+
+
+def _amd_smi() -> list[dict]:
+    """AMD cards via amd-smi, which reports the marketing name rocm-smi often misses."""
+    out = run_cmd(["amd-smi", "static", "--asic", "--vram", "--json"], timeout=20)
+    if not out:
+        return []
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return []
+    gpus = data.get("gpu_data") if isinstance(data, dict) else data
+    if not isinstance(gpus, list):
+        return []
+    cards = []
+    for gpu in gpus:
+        asic = gpu.get("asic") or {}
+        size = (gpu.get("vram") or {}).get("size") or {}
+        value, unit = size.get("value"), str(size.get("unit") or "").upper()
+        mib = None
+        if isinstance(value, (int, float)):
+            mib = value if unit == "MB" else value / 2**20 if unit == "B" else None
+        name = str(asic.get("market_name") or "").strip() or "AMD GPU"
+        arch = str(asic.get("target_graphics_version") or "").strip() or None
+        cards.append({
+            "kind": "gpu", "vendor": "AMD", "name": name,
+            "memory_total_gib": round(mib / 1024, 2) if mib else None,
+            "architecture": arch,
+        })
+    return cards
 
 
 def _rocm_smi() -> list[dict]:
     out = run_cmd(["rocm-smi", "--showproductname", "--showmeminfo", "vram", "--csv"], timeout=15)
     if not out:
         return []
+    rows = [r for r in csv.reader(out.splitlines()) if r]
+    header_at = next((i for i, row in enumerate(rows)
+                      if row and row[0].strip().lower() in ("device", "card")
+                      and any("card model" in cell.lower() for cell in row)), None)
+    if header_at is None:
+        return []
+    header = [h.strip() for h in rows[header_at]]
     cards = []
-    for line in out.splitlines():
-        if "card" not in line.lower():
+    for row in rows[header_at + 1:]:
+        # Skip the header and any stray lines: a device row starts with cardN.
+        if not row or not re.match(r"^card\d+$", row[0].strip()):
             continue
-        parts = re.split(r"[,\t]+", line.strip())
-        name = next((p for p in parts if re.search(r"[A-Za-z]", p) and "card" not in p.lower()), None)
+        rec = dict(zip(header, row))
+        series = (rec.get("Card Series") or "").strip()
+        model = (rec.get("Card Model") or "").strip()
+        generic = (not model or model.upper() == "N/A"
+                   or re.match(r"^0x[0-9a-f]+$", model, re.I))
+        name = None if generic else model
+        if name is None and series and series.upper() != "N/A":
+            name = series
+        if name is None:
+            name = "AMD GPU"
         vram = None
-        m = re.search(r"(\d+)\s*(?:MiB|MB)", line)
-        if m:
-            vram = round(int(m.group(1)) / 1024, 2)
-        cards.append({"kind": "gpu", "vendor": "AMD", "name": name, "memory_total_gib": vram,
-                      "architecture": _rocm_arch()})
+        for key, value in rec.items():
+            if key.lower().startswith("vram total memory"):
+                try:
+                    n = int(float(value))
+                except ValueError:
+                    n = None
+                if n:
+                    vram = round(n / 2**30, 2) if "(B)" in key else round(n / 1024, 2)
+                break
+        cards.append({
+            "kind": "gpu", "vendor": "AMD", "name": name,
+            "memory_total_gib": vram,
+            "architecture": (rec.get("GFX Version") or "").strip() or None,
+        })
     return cards
 
 
@@ -201,9 +273,21 @@ def _pretty_gpu_name(raw: str | None, vendor: str | None, cpu_name: str | None) 
     return raw.strip(), None
 
 
+def _short_amd_name(name: str | None) -> str | None:
+    """Reduce a marketing name to its model code: 'AMD Radeon AI PRO R9700' -> 'R9700'.
+
+    Only the R/W/MI/V numbered families are reduced; an APU name such as
+    'Radeon 8060S' and anything unrecognised is left alone.
+    """
+    if not name:
+        return name
+    m = re.search(r"\b(?:R|W|MI|V)\d{3,4}[A-Z0-9]*\b", name, re.I)
+    return m.group(0).upper() if m else name
+
+
 def detect_accelerator(overrides: dict | None = None, cpu_name: str | None = None) -> dict:
     ov = overrides or {}
-    cards = _nvidia() or _rocm_smi() or _sysfs_gpu()
+    cards = _nvidia() or _amd_smi() or _rocm_smi() or _sysfs_gpu()
     if not cards and platform.system() == "Darwin":
         cards = _apple()
     if cards:
@@ -212,6 +296,8 @@ def detect_accelerator(overrides: dict | None = None, cpu_name: str | None = Non
         if len(cards) > 1:
             dev["devices"] = [c.get("name") for c in cards]
         dev["name"], note = _pretty_gpu_name(dev.get("name"), dev.get("vendor"), cpu_name)
+        if dev.get("vendor") == "AMD":
+            dev["name"] = _short_amd_name(dev.get("name"))
         if note:
             dev.setdefault("memory_note", note)
     else:

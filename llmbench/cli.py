@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -54,14 +55,51 @@ def print_target(dev: dict, fw: dict, model: dict, out=sys.stdout) -> None:
                                           model.get("context_length") or "?"), file=out)
 
 
-def build_result(args, dev, fw, model, lengths, calibration, records) -> dict:
+def _engine_name(name: str | None) -> str:
+    """'llama.cpp (llama-server)' -> 'llama.cpp'; 'Radiance' -> 'radiance'."""
+    return re.sub(r"\s*\([^)]*\)\s*$", "", name or "unknown").strip().lower() or "unknown"
+
+
+def _label_part(text: str | None, fallback: str) -> str:
+    """One label segment, keeping case but turning spaces/slashes into hyphens."""
+    s = re.sub(r"[^A-Za-z0-9._+-]+", "-", str(text or "")).strip("-")
+    return s or fallback
+
+
+def _run_label(dev: dict, fw: dict, model: dict) -> str:
+    """GPU-engine-version-model, the default label and plot legend."""
+    parts = [_label_part(dev["accelerator"].get("name"), "device"),
+             _engine_name(fw.get("name"))]
+    version = _label_part(fw.get("version"), "")
+    if version:
+        parts.append(version)
+    parts.append(_label_part(model.get("id"), "unknown"))
+    return "-".join(parts)
+
+
+def _label_for(args, dev: dict, fw: dict, model: dict) -> str:
+    return args.label if args.label is not None else _run_label(dev, fw, model)
+
+
+def _result_stem(now: datetime.datetime, dev: dict, fw: dict, model: dict) -> str:
+    """The date-stamped result filename: date-gpu-engine-version-model."""
+    parts = [now.strftime("%Y-%m-%d"),
+             slug(dev["accelerator"].get("name") or "device"),
+             slug(_engine_name(fw.get("name")))]
+    if fw.get("version"):
+        parts.append(slug(fw.get("version")))
+    parts.append(slug(model.get("id")))
+    return "-".join(parts)
+
+
+def build_result(args, dev, fw, model, lengths, calibration, records, label=None) -> dict:
     now = datetime.datetime.now().astimezone()
     records = sorted(records, key=lambda r: (r.get("target", 0), r.get("run", 0)))
     return {
         "schema": 1,
         "tool": {"name": "llm-bench", "version": __version__},
         "generated_at": now.isoformat(timespec="seconds"),
-        "label": args.label,
+        "label": label if label is not None else args.label,
         # order matters: device, then framework, then model
         "device": dev,
         "framework": fw,
@@ -140,10 +178,9 @@ def main(argv=None) -> int:
     client = Client(base, a.api_key, model_id, a.timeout)
 
     now = datetime.datetime.now().astimezone()
-    out_path = Path(a.json) if a.json else Path(a.out) / ("%s-%s-%s-%s.json" % (
-        now.strftime("%Y-%m-%d"), slug(dev["accelerator"].get("name") or "device"),
-        slug(fw.get("name")), slug(model.get("id"))))
+    out_path = Path(a.json) if a.json else Path(a.out) / (_result_stem(now, dev, fw, model) + ".json")
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    label = _label_for(a, dev, fw, model)
 
     # resume: keep every (target, run) already measured in a previous file
     by_key: dict[tuple, dict] = {}
@@ -162,7 +199,8 @@ def main(argv=None) -> int:
     def persist():
         if not any(r.get("ok") for r in by_key.values()):
             return  # a file full of failed attempts is not a result
-        result = build_result(a, dev, fw, model, lengths, calibration, list(by_key.values()))
+        result = build_result(a, dev, fw, model, lengths, calibration, list(by_key.values()),
+                              label=label)
         out_path.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
 
     def on_record(rec):
@@ -179,7 +217,8 @@ def main(argv=None) -> int:
         return 1
     calibration = calibration or sweep["calibration"]
 
-    result = build_result(a, dev, fw, model, lengths, calibration, list(by_key.values()))
+    result = build_result(a, dev, fw, model, lengths, calibration, list(by_key.values()),
+                          label=label)
     if not any(r.get("ok") for r in result["requests"]):
         first = next((r.get("error") for r in result["requests"] if r.get("error")),
                      "no successful request")

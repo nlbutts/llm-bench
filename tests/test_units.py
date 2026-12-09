@@ -2,6 +2,7 @@
 
     python -m unittest discover -s tests
 """
+import datetime
 import json
 import os
 import re
@@ -13,9 +14,11 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from llmbench import device as device_mod  # noqa: E402
 from llmbench import framework as framework_mod  # noqa: E402
+from llmbench.cli import _label_for, _result_stem, _run_label  # noqa: E402
 from llmbench.client import Client  # noqa: E402
-from llmbench.device import _pretty_gpu_name  # noqa: E402
+from llmbench.device import _pretty_gpu_name, _short_amd_name  # noqa: E402
 from llmbench.framework import _quant_from_id  # noqa: E402
 from llmbench.plot import (METRICS, _drop_reason, _grid_shape, _load_problem,  # noqa: E402
                            _report, _shape_problem, audit, collect_files, filter_files,
@@ -59,26 +62,111 @@ class TestGpuName(unittest.TestCase):
         self.assertIsNone(note)
 
 
+class TestDeviceDetection(unittest.TestCase):
+    def test_short_amd_name_keeps_the_model_code(self):
+        self.assertEqual(_short_amd_name("AMD Radeon AI PRO R9700"), "R9700")
+        self.assertEqual(_short_amd_name("Radeon 8060S"), "Radeon 8060S")
+
+    def test_amd_smi_reads_the_marketing_name_and_vram(self):
+        payload = json.dumps({"gpu_data": [{
+            "asic": {"market_name": "AMD Radeon AI PRO R9700",
+                     "target_graphics_version": "gfx1201"},
+            "vram": {"size": {"value": 32624, "unit": "MB"}},
+        }]})
+        with mock.patch.object(device_mod, "run_cmd", return_value=payload):
+            cards = device_mod._amd_smi()
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[0]["name"], "AMD Radeon AI PRO R9700")
+        self.assertEqual(cards[0]["memory_total_gib"], 31.86)
+        self.assertEqual(cards[0]["architecture"], "gfx1201")
+
+    def test_rocm_smi_does_not_parse_the_csv_header_as_a_card(self):
+        payload = (
+            "device,VRAM Total Memory (B),VRAM Total Used Memory (B),Card Series,"
+            "Card Model,Card Vendor,Card SKU,Subsystem ID,Device Rev,Node ID,GUID,GFX Version\n"
+            "card0,34208743424,29227503616,N/A,0x7551,Advanced Micro Devices Inc. [AMD/ATI],"
+            "APM107573,0x5413,0xc0,1,44899,gfx1201")
+        with mock.patch.object(device_mod, "run_cmd", return_value=payload):
+            cards = device_mod._rocm_smi()
+        self.assertEqual(len(cards), 1)              # the header is not a card
+        self.assertEqual(cards[0]["memory_total_gib"], 31.86)   # bytes -> GiB
+        self.assertEqual(cards[0]["architecture"], "gfx1201")
+
+
+class TestRunLabel(unittest.TestCase):
+    dev = {"accelerator": {"name": "R9700"}}
+    fw = {"name": "Radiance", "version": "2.7.0"}
+    model = {"id": "qwen4-35b"}
+
+    def test_label_is_gpu_engine_version_model(self):
+        self.assertEqual(_run_label(self.dev, self.fw, self.model),
+                         "R9700-radiance-2.7.0-qwen4-35b")
+
+    def test_a_missing_version_drops_only_that_segment(self):
+        fw = {"name": "llama.cpp (llama-server)", "version": None}
+        self.assertEqual(_run_label(self.dev, fw, self.model),
+                         "R9700-llama.cpp-qwen4-35b")
+
+    def test_spaces_in_names_become_hyphens(self):
+        dev = {"accelerator": {"name": "NVIDIA GeForce RTX 4090"}}
+        model = {"id": "Meta Llama 3.1 8B"}
+        self.assertEqual(_run_label(dev, self.fw, model),
+                         "NVIDIA-GeForce-RTX-4090-radiance-2.7.0-Meta-Llama-3.1-8B")
+
+    def test_explicit_label_wins(self):
+        args = mock.Mock(label="my run")
+        self.assertEqual(_label_for(args, self.dev, self.fw, self.model), "my run")
+
+    def test_result_stem_has_the_date_and_version(self):
+        now = datetime.datetime(2026, 12, 8, 12, 0, 0)
+        self.assertEqual(_result_stem(now, self.dev, self.fw, self.model),
+                         "2026-12-08-r9700-radiance-2.7.0-qwen4-35b")
+
+    def test_result_stem_omits_an_unknown_version(self):
+        now = datetime.datetime(2026, 12, 8)
+        fw = {"name": "llama.cpp (llama-server)", "version": None}
+        self.assertEqual(_result_stem(now, self.dev, fw, self.model),
+                         "2026-12-08-r9700-llama.cpp-qwen4-35b")
+
+
 class TestFrameworkModelId(unittest.TestCase):
-    def test_api_model_id_wins_over_the_props_path(self):
-        """A multi-model server serves an alias; /props only knows the file path."""
-        responses = {
-            "/v1/status": None,
-            "/health": None,
-            "/props": {"default_generation_settings": {"n_ctx": 262144},
-                       "model_path": "/models/qwen4-35b-a3b-iq8r-df2.rad"},
-            "/v1/models": {"data": [{"id": "qwen4-35b", "max_model_len": 262144}]},
-            "/metrics": None,
-        }
+    responses = {
+        "/v1/status": None,
+        "/health": None,
+        "/props": {"default_generation_settings": {"n_ctx": 262144},
+                   "model_path": "/models/qwen4-35b-a3b-iq8r-df2.rad",
+                   "build_info": "radiance 2.7.0"},
+        "/v1/models": {"data": [{"id": "qwen4-35b", "max_model_len": 262144}]},
+        "/metrics": None,
+    }
+
+    def _probe(self, responses=None):
+        responses = responses or self.responses
 
         def fake_get(url, key="", timeout=10.0):
             return next((v for suffix, v in responses.items() if url.endswith(suffix)), None)
 
         with mock.patch.object(framework_mod, "http_get_json", side_effect=fake_get), \
              mock.patch.object(framework_mod, "http_get_text", return_value=None):
-            out = framework_mod.probe("http://127.0.0.1:8000")
+            return framework_mod.probe("http://127.0.0.1:8000")
+
+    def test_api_model_id_wins_over_the_props_path(self):
+        """A multi-model server serves an alias; /props only knows the file path."""
+        out = self._probe()
         self.assertEqual(out["model"]["id"], "qwen4-35b")
         self.assertEqual(out["model"]["detected_by"], "/v1/models")
+
+    def test_radiance_is_recognised_from_the_build_info(self):
+        out = self._probe()
+        self.assertEqual(out["framework"]["name"], "Radiance")
+        self.assertEqual(out["framework"]["version"], "2.7.0")
+
+    def test_llama_cpp_reports_its_build_as_the_version(self):
+        responses = dict(self.responses)
+        responses["/props"] = dict(self.responses["/props"], build_info="b12973-59b716523")
+        out = self._probe(responses)
+        self.assertEqual(out["framework"]["name"], "llama.cpp (llama-server)")
+        self.assertEqual(out["framework"]["version"], "b12973")
 
 
 class TestClientErrors(unittest.TestCase):

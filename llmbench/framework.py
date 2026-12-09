@@ -28,6 +28,22 @@ def _quant_from_id(model_id: str | None) -> str | None:
     return (("UD-" if m.group(1) else "") + m.group(2)).upper() if m else None
 
 
+def _build_version(build: str | None) -> str | None:
+    """Extract a version from llama.cpp's build_info: b12973-59b716523 -> b12973."""
+    text = (build or "").strip()
+    for pattern in (r"^b\d+", r"^(\d+(?:\.\d+)+)"):
+        m = re.match(pattern, text)
+        if m:
+            return m.group(0)
+    return text or None
+
+
+def _radiance(build: str | None) -> str | None:
+    """Radiance reports itself in llama.cpp's build_info: 'radiance 2.7.0'."""
+    m = re.match(r"^radiance\s+([^\s]+)", (build or "").strip(), re.I)
+    return m.group(1) if m else None
+
+
 def probe(base: str, key: str = "", overrides: dict | None = None) -> dict:
     ov = overrides or {}
     fw = {"endpoint": base, "name": None, "version": None, "detected_by": None,
@@ -63,7 +79,14 @@ def probe(base: str, key: str = "", overrides: dict | None = None) -> dict:
         if props and ("default_generation_settings" in props or "n_ctx" in props
                       or "model_path" in props or "total_slots" in props):
             fw["probes"]["props"] = props
-            fw["name"] = "llama.cpp (llama-server)"
+            build = props.get("build_info")
+            radiance = _radiance(build)
+            if radiance:
+                fw["name"] = "Radiance"
+                fw["version"] = radiance
+            else:
+                fw["name"] = "llama.cpp (llama-server)"
+                fw["version"] = _build_version(build)
             fw["detected_by"] = "/props"
             dgs = props.get("default_generation_settings") or {}
             model["context_length"] = dgs.get("n_ctx") or props.get("n_ctx")

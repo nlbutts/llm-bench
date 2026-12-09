@@ -9,9 +9,9 @@ It measures the two numbers that decide whether a local model is usable:
 - **decode** — how fast tokens are generated (tokens/second), plus time to first token
 
 It works against any server that speaks the OpenAI
-`/v1/chat/completions` dialect, so it covers Strata, llama.cpp (`llama-server`),
-vLLM, SGLang, Ollama, LM Studio, TGI, and anything else with an OpenAI-compatible
-API. The device, framework, and model are detected automatically and recorded
+`/v1/chat/completions` dialect, so it covers Strata, Radiance, llama.cpp
+(`llama-server`), vLLM, SGLang, Ollama, LM Studio, TGI, and anything else with an
+OpenAI-compatible API. The device, framework, and model are detected automatically and recorded
 **in that order**; everything is written to a single JSON file you can diff and
 commit.
 
@@ -63,15 +63,19 @@ Per-length summaries carry the median, min, and max over the runs.
 ## Supported endpoints and detection
 
 The tool probes, in order: `/v1/status` and `/health` (Strata), `/props`
-(llama.cpp), `/api/version` + `/api/tags` (Ollama), `/v1/models` (OpenAI), and
-`/metrics` (vLLM, TGI). First match wins; anything else is reported as
-`openai-compatible`. All fields can be overridden on the command line, so an
-unusual server still produces a complete record.
+(llama.cpp; Radiance identifies itself in its `build_info`), `/api/version` +
+`/api/tags` (Ollama), `/v1/models` (OpenAI), and `/metrics` (vLLM, TGI). First
+match wins; anything else is reported as `openai-compatible`. All fields can be
+overridden on the command line, so an unusual server still produces a complete
+record.
 
 ## Output
 
 - One JSON file per run (`results/*.json`), schema documented in
-  [`docs/output-schema.md`](docs/output-schema.md).
+  [`docs/output-schema.md`](docs/output-schema.md). Its `label` defaults to
+  `GPU-engine-version-model` (for example `R9700-radiance-2.7.0-qwen4-35b`),
+  and the result filename carries the same parts after the date; `--label`
+  overrides it.
 - The same JSON is returned on stdout with `--stdout` for piping.
 
 ## Compare runs with plots

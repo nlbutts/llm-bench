@@ -9,7 +9,9 @@ The schema version is `schema` (currently `1`).
   "schema": 1,
   "tool": { "name": "llm-bench", "version": "0.1.0" },
   "generated_at": "2026-10-15T20:30:00-04:00",
-  "label": null,
+  "label": "R9700-radiance-2.7.0-qwen4-35b",
+                                   // default: GPU-engine-version-model;
+                                   // --label overrides it
 
   "device": {
     "accelerator": {
@@ -33,7 +35,7 @@ The schema version is `schema` (currently `1`).
 
   "framework": {
     "endpoint": "http://127.0.0.1:8080",
-    "name": "Strata",                // Strata | llama.cpp | Ollama | vLLM | TGI | openai-compatible
+    "name": "Radiance",              // Strata | Radiance | llama.cpp | Ollama | vLLM | TGI | openai-compatible
     "version": "0.1.43.1",
     "detected_by": "/v1/status",     // which probe identified it
     "dialects": ["/v1/chat/completions"],
